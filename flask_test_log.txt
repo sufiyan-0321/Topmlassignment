@@ -1,0 +1,13 @@
+GET /health -> 200 {'model_version': 'v1', 'status': 'ok'}
+POST /predict (valid) -> 200 {'model_version': 'v1', 'predicted_price_inr': 101343}
+POST /predict (missing field) -> 400 {'error': "Missing required field: 'brand_tier'."}
+POST /predict (non-numeric) -> 400 {'error': "Field 'km_driven' must be a valid finite number."}
+POST /predict (age_years > 30) -> 400 {'error': "Field 'age_years' must be between 0 and 30."}
+POST /predict (negative km_driven) -> 400 {'error': "Field 'km_driven' must not be negative."}
+POST /predict (not JSON) -> 400 {'error': 'Request body must be valid JSON.'}
+POST /predict_batch (3 listings) -> 200 {'model_version': 'v1', 'predicted_prices_inr': [101343, 161751, 54461]}
+Individual /predict prices       -> [101343, 161751, 54461]
+POST /predict_batch (empty) -> 400 {'error': 'Batch list must not be empty.'}
+POST /predict_batch (>100 items) -> 400 {'error': 'Batch list must contain at most 100 items.'}
+
+ALL SESSION 3 TESTS PASSED!

@@ -1,53 +1,50 @@
-import joblib
-import pandas as pd
-from flask import Flask, request, jsonify
+import os
+import requests
+import streamlit as st
+from scoring import score_application
 
-app = Flask(__name__)
+st.title("Kinetix FinServe NBFC — Loan Risk Scoring")
 
-model = joblib.load("models/bike_price_v2.joblib")
+with st.form("loan_risk_form"):
+    monthly_income_inr = st.number_input(
+        "Monthly Income (INR)", min_value=15000, max_value=150000, value=120000, step=1000
+    )
+    loan_amount_inr = st.number_input(
+        "Loan Amount (INR)", min_value=50000, max_value=500000, value=200000, step=5000
+    )
+    tenure_months = st.selectbox("Tenure (months)", [12, 24, 36, 48, 60], index=2)
+    credit_score = st.number_input(
+        "Credit Score", min_value=300, max_value=900, value=780, step=10
+    )
+    existing_emi_inr = st.number_input(
+        "Existing EMI (INR)", min_value=0, max_value=30000, value=5000, step=500
+    )
+    submitted = st.form_submit_button("Evaluate Loan Risk")
 
-@app.route("/predict", methods=["POST"])
-def predict():
+if submitted:
+    payload = {
+        "monthly_income_inr": monthly_income_inr,
+        "loan_amount_inr": loan_amount_inr,
+        "tenure_months": tenure_months,
+        "credit_score": credit_score,
+        "existing_emi_inr": existing_emi_inr,
+    }
 
-    data = request.get_json(silent=True)
+    api_url = os.environ.get("API_URL")
+    if api_url:
+        resp = requests.post(f"{api_url.rstrip('/')}/score", json=payload, timeout=10)
+        resp.raise_for_status()
+        result = resp.json()
+    else:
+        result = score_application(payload)
 
-    if data is None or not isinstance(data, dict):
-        return jsonify({"error": "Request body must be valid JSON"}), 400
+    prob = result["default_probability"]
+    decision = result["decision"]
+    msg = f"Decision: {decision} | Default Probability: {prob:.3f}"
 
-    required_fields = [
-        "age_years",
-        "km_driven",
-        "engine_cc",
-        "owner_count",
-        "brand_tier"
-    ]
-
-    for field in required_fields:
-        if field not in data:
-            return jsonify({"error": f"Missing field: {field}"}), 400
-
-    try:
-        values = {
-            field: float(data[field])
-            for field in required_fields
-        }
-    except (ValueError, TypeError):
-        return jsonify({"error": "All fields must be numeric"}), 400
-
-    if not 0 <= values["age_years"] <= 30:
-        return jsonify({"error": "age_years must be between 0 and 30"}), 400
-
-    if values["km_driven"] < 0:
-        return jsonify({"error": "km_driven cannot be negative"}), 400
-
-    input_data = pd.DataFrame([values], columns=required_fields)
-
-    prediction = model.predict(input_data)[0]
-
-    return jsonify({
-        "predicted_price_inr": round(float(prediction), 2)
-    }), 200
-
-
-if __name__ == "__main__":
-    app.run(debug=True)
+    if decision == "Approve":
+        st.success(msg)
+    elif decision == "Review":
+        st.warning(msg)
+    else:
+        st.error(msg)
